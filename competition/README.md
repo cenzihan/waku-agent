@@ -43,3 +43,12 @@ Harbor spawns under two initial conditions. Teammates, other interactions,
 cooking, real collision resolution and full order flow are not simulated.
 These repeated development cases measure latency on a small suite, not
 generalization, leaderboard score or proof of recursive improvement.
+
+## Recorded run
+
+The two history directories contain the unedited development model outputs.
+Round 001 completed eight probes in 164 ticks. Round 002 saw its own first
+source and feedback and completed them in 149 ticks. Both passed all eight.
+The online v2 ZIP has SHA-256
+`efa401920dfae8294a2073cbe6adea66fd28901ff9bbaf6f34b1e1a79973b629`.
+The live platform version is separate from the local round number.

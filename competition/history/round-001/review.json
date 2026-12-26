@@ -1,0 +1,22 @@
+{
+  "sha256": "2deb1a3d072abe550e92110fa38e385d70b71ffdcbacc0ef8e65f4e78a9259a8",
+  "task": "Harbor, four starts, 100 ticks each. Serve a held complete salad or use the board with a nearly chopped tomato. Other interactions do not change this test world.",
+  "ticks": {
+    "serve": [
+      28,
+      4,
+      41,
+      17
+    ],
+    "chop": [
+      18,
+      24,
+      13,
+      19
+    ]
+  },
+  "passed": 8,
+  "cost": 164,
+  "promoted": true,
+  "version": "round-001"
+}
