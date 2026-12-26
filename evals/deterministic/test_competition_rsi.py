@@ -42,3 +42,26 @@ def test_regression_retains_best(tmp_path, monkeypatch):
         assert version == ("round-003" if n == 3 else "round-000")
         with pytest.raises(ValueError):
             review.review(Path(), schema, path)
+
+
+def test_api_does_not_run_cli(tmp_path, monkeypatch):
+    monkeypatch.setenv("HELIX_BACKEND", "openai")
+
+    def respond(route, body):
+        assert route == "/v1/responses"
+        assert not body["store"]
+        assert "Helix agent" in body["input"]
+        assert body["model"] == "gpt-5.3-codex"
+        return {
+            "status": "completed",
+            "output": [{"content": [{"type": "output_text", "text": "ok"}]}],
+        }
+
+    monkeypatch.setattr(author.vault, "request", respond)
+    assert author.generate("abc", "xyz") == "ok"
+
+
+def test_wrong_backend_fails_closed(monkeypatch):
+    monkeypatch.setenv("HELIX_BACKEND", "unknown")
+    with pytest.raises(ValueError):
+        author.generate("abc", "xyz")

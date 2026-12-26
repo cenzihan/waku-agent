@@ -1,6 +1,6 @@
-# Kitchen RSI development harness
+# Helix agent
 
-This branch uses Waku's ToolRegistry to ask a local Codex CLI to write a standalone
+This branch uses Waku's ToolRegistry to ask a Codex backend to write a standalone
 AGX kitchen policy. The model sees public rules, prior reviews and its own previous
 source. It never receives the earlier hand-written entry. This is a development
 experiment. Do not use an external model during a closed competition season.
@@ -52,3 +52,17 @@ source and feedback and completed them in 149 ticks. Both passed all eight.
 The online v2 ZIP has SHA-256
 `efa401920dfae8294a2073cbe6adea66fd28901ff9bbaf6f34b1e1a79973b629`.
 The live platform version is separate from the local round number.
+
+## Development credentials
+
+On Windows, run `python -m competition.set_key` in a local terminal to set or
+rotate the key. The encrypted file lives at
+`%LOCALAPPDATA%/HelixAgent/openai.dpapi`. Windows DPAPI ties it to your account.
+Programs running as that user can also decrypt it. Keep generated policies in
+an isolated environment. Never put this file or an API key in a submission.
+
+With this file present on Windows, Helix agent defaults to the OpenAI Responses
+API with gpt-5.3-codex. It sends rules, prior policy and review data and incurs
+API charges. Set HELIX_BACKEND=codex to use local CLI login instead, or
+HELIX_BACKEND=openai to require the API. Failed requests never switch backends.
+The two recorded rounds used CLI login before the API backend was added.
