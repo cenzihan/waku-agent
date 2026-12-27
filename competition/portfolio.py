@@ -20,8 +20,8 @@ def balance(db):
     }
 
 
-def ask(db, prompt, fields, trial, jobs=()):
-    planning = not jobs
+def ask(db, prompt, fields, trial, jobs=(), *, research=False):
+    planning = not jobs and not research
     if jobs and (len(set(jobs)) != 3 or len(jobs) != 3):
         raise ValueError("Three distinct events required")
 
@@ -42,7 +42,7 @@ def ask(db, prompt, fields, trial, jobs=()):
             or body["max_output_tokens"] > 10000
         ):
             raise ValueError("Budget guard")
-        if not auto.reserve(db, trial, jobs, planning=planning):
+        if not auto.reserve(db, trial, jobs, planning=planning, research=research):
             raise ValueError("Budget exhausted or duplicate evidence")
         response = vault.request(route, body)
         u = response["usage"]
@@ -117,6 +117,19 @@ def compact(sample):
     }
 
 
+def lab_memory(game):
+    if game != "tank":
+        return None
+    summary = ROOT / "tank-lab/latest.json"
+    if not summary.is_file():
+        return None
+    lab = read(summary)
+    return {
+        "context": "Local approximation only. Never treat as live evidence.",
+        "lesson": lab["memory"][:1200],
+    }
+
+
 def revise(db, g, state, jobs, evidence, method):
     d = ROOT / g
     trial = uuid4().hex
@@ -144,6 +157,7 @@ def revise(db, g, state, jobs, evidence, method):
                 "filename": filename(g),
                 "rules": rules,
                 "previous_source": previous,
+                "offline_experiment": lab_memory(g),
                 "new_samples": evidence,
                 "evidence_used_to_create_current_version": comparison(db, g, state),
                 "prior_experiments": [

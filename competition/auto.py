@@ -63,8 +63,11 @@ def spend_today(db, day):
     return round(total, 10)
 
 
-def reserve(db, batch, jobs, day=None, *, planning=False):
-    if planning:
+def reserve(db, batch, jobs, day=None, *, planning=False, research=False):
+    if research:
+        if planning or jobs or not batch.startswith("tank-rl:"):
+            raise ValueError("Invalid lab request")
+    elif planning:
         if jobs or not batch.startswith("entry:brief:"):
             raise ValueError("Invalid briefing")
     elif len(jobs) != 3 or len(set(jobs)) != 3:

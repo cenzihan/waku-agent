@@ -144,3 +144,43 @@ non-evolution calls, including briefings. Uncertain requests retain their reserv
 - Keep the ledger, private training evidence, reports and credentials local.
   The configured model receives bounded game feedback and source for review.
   A paused file in the kitchen directory halts new runs.
+
+## Local tank RL lab
+
+Helix authors the simulator, reward, opponents, learner and policy. The host supplies
+the interface, isolated execution, held-out seeds, paired statistics and a report
+request through the existing Waku registry. No lab artifact is sent to AGX.
+The local ledger charges design, revisions and reporting to the shared USD 5 daily
+budget. Lab calls have a separate key space and never consume fresh match IDs.
+A failed model call with usage is charged using that usage even if the output was
+incomplete. Avoid re-running paid stages unnecessarily.
+
+Install quickjs-ng==0.18.0.2 and mini-racer==0.14.1 in the lab environment.
+Use the deployed runtime with the seeded tank portfolio. The first command
+creates an experiment directory under portfolio/tank-lab and prints its ID.
+
+~~~sh
+python -m competition.tank_lab new
+python -m competition.tank_lab measure PILOT_ID
+python -m competition.tank_lab report PILOT_ID
+python -m competition.tank_lab repair PILOT_ID
+python -m competition.tank_lab confirm REVISION_ID
+python -m competition.tank_lab report REVISION_ID
+~~~
+
+Measure uses QuickJS for three independent training starts and rotates each of
+24 unseen seeds per start through all four seats. Confirm uses V8 with no host
+bindings for ten starts, 400 training episodes each, and 50 unseen seeds per
+start across all seats. The first evaluation pair in each start is checked
+against a new QuickJS context. The JS runtime has memory and execution limits.
+Use only Helix artifacts. The isolation mechanism is not a general security
+guarantee for hostile code.
+
+Inputs and outputs include design.json, helix.js, seeds.json, checkpoints,
+pairs.json, metrics.json and the Helix report. The experiment baseline is the
+zero-training model on the same simulator and opponents. Paired intervals for
+confirmation use independent start-level mean differences and a two-sided
+Student t interval with nine degrees of freedom. Positive rank gain means
+a lower numeric finishing position. Do not pool the pilot and revised simulator.
+The most recent report's offline lesson is visible only to future tank policy
+reviews. It never counts as a real match or proof of online improvement.
