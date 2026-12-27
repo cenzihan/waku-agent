@@ -13,14 +13,14 @@ from competition import auto
 def test_budget_and_replay():
     db = sqlite3.connect(":memory:")
     auto.dbinit(db)
-    for i in range(5):
+    for i in range(12):
         jobs = [f"{i}-{j}" for j in range(3)]
         assert auto.reserve(db, str(i), jobs, "day1")
         assert not auto.reserve(db, "other", jobs, "day2")
-    assert not auto.reserve(db, "6", ["a", "b", "c"], "day1")
-    assert auto.reserve(db, "6", ["a", "b", "c"], "day2")
-    assert not auto.reserve(db, "7", ["a", "b", "x"], "day2")
-    assert not auto.reserve(db, "8", ["x", "x", "z"], "day2")
+    assert not auto.reserve(db, "13", ["a", "b", "c"], "day1")
+    assert auto.reserve(db, "13", ["a", "b", "c"], "day2")
+    assert not auto.reserve(db, "14", ["a", "b", "x"], "day2")
+    assert not auto.reserve(db, "15", ["x", "x", "z"], "day2")
 
 
 def test_gate():
@@ -171,13 +171,13 @@ def test_review_context_changes():
     assert views[1]["investigate_possible_stalls"] == "market"
 
 
-def test_initial_entries_share_cost_but_do_not_consume_evolution_slots():
+def test_initial_entries_share_cost_with_reviews():
     db = sqlite3.connect(":memory:")
     auto.dbinit(db)
     for i in range(7):
         db.execute("INSERT INTO spend VALUES(?,?,?,NULL)", (f"entry:{i}:1", "day", 0.2))
     db.commit()
-    for i in range(3):
+    for i in range(9):
         assert auto.reserve(db, str(i), [str(i) + k for k in "abc"], "day")
     assert not auto.reserve(db, "extra", list("xyz"), "day")
 

@@ -17,15 +17,15 @@ def db():
     return db
 
 
-def test_limited_both_by_money_and_attempts(db):
+def test_shared_money_only(db):
     db.execute(
         "insert into spend values (?,?,?,NULL)", ("entry:brief:sample", auto.now()[:10], 0.2)
     )
     db.commit()
-    for n in range(4):
+    for n in range(12):
         assert auto.reserve(db, str(n), [str(n) + c for c in "abc"], auto.now()[:10])
     b = portfolio.balance(db)
-    assert b["remaining_attempts"] == 1 and b["available_usd"] == 0.8
+    assert b["available_usd"] == 0
     assert not auto.reserve(db, "extra", list("abc"), auto.now()[:10])
     with pytest.raises(ValueError):
         portfolio.ask(db, "", {}, "bad", ["same"] * 3)
@@ -134,3 +134,25 @@ def test_comparison_is_bound_to_exact_batch_and_game(db):
         )
         db.execute("INSERT INTO used VALUES(?,?)", (job, batch))
     assert portfolio.comparison(db, "tank", {"folder": "a"}) == [{"rating": "x", "faults": 0}]
+
+
+def test_many_settled_reviews_and_briefings(db, monkeypatch):
+    day = auto.now()[:10]
+
+    def response(route, body):
+        assert auto.spend_today(db, day) <= 5
+        return {
+            "status": "completed",
+            "usage": {"input_tokens": 8000, "output_tokens": 4000},
+            "output": [{"content": [{"type": "output_text", "text": "{}"}]}],
+        }
+
+    monkeypatch.setattr(portfolio.vault, "request", response)
+    for i in range(66):
+        portfolio.ask(db, "", {}, str(i), [str(i) + c for c in "abc"])
+    assert portfolio.balance(db)["available_usd"] == 0.38
+    with pytest.raises(RuntimeError):
+        portfolio.ask(db, "", {}, "blocked", list("abc"))
+    assert not db.execute("select 1 from used where job='a'").fetchone()
+    portfolio.ask(db, "", {}, "entry:brief:sample")
+    assert portfolio.balance(db)["available_usd"] == 0.31

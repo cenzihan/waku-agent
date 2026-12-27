@@ -13,14 +13,9 @@ from .journal import JS, ROOT, RULES, city_sample, collect, digest, init, learn,
 
 
 def balance(db):
-    n, total = db.execute(
-        """SELECT count(CASE WHEN batch NOT LIKE 'entry:%' THEN 1 END),
-        coalesce(sum(usd),0) FROM spend WHERE day=?""",
-        (now()[:10],),
-    ).fetchone()
+    total = auto.spend_today(db, now()[:10])
     return {
-        "remaining_attempts": max(0, 5 - n),
-        "available_usd": round(5 - total, 6),
+        "available_usd": round(max(0, auto.DAILY_USD - total), 10),
         "spent_or_reserved_usd": round(total, 6),
     }
 
@@ -47,14 +42,8 @@ def ask(db, prompt, fields, trial, jobs=()):
             or body["max_output_tokens"] > 10000
         ):
             raise ValueError("Budget guard")
-        reserve = 0.26 if planning else 0.4
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            b = balance(db)
-            if b["available_usd"] < reserve or (not planning and not b["remaining_attempts"]):
-                raise ValueError("Budget exhausted")
-            db.execute("INSERT INTO spend VALUES(?,?,?,NULL)", (trial, now()[:10], reserve))
-            db.executemany("INSERT INTO used VALUES(?,?)", [(j, trial) for j in jobs])
+        if not auto.reserve(db, trial, jobs, planning=planning):
+            raise ValueError("Budget exhausted or duplicate evidence")
         response = vault.request(route, body)
         u = response["usage"]
         with db:
@@ -82,7 +71,7 @@ def ask(db, prompt, fields, trial, jobs=()):
 def decide(db, summary, key):
     prior = db.execute("SELECT report FROM briefings ORDER BY rowid DESC LIMIT 2").fetchall()
     prompt = (
-        """Check platform feedback and decide independently which eligible games deserve one evolution each now, ordered by your priority. You can save any remaining attempts for later evidence. Return an empty list if appropriate. One author review consumes one of five shared daily attempts even if retained. The host reserves USD 1 for kitchen or USD 0.40 for other games, then settles usage. Never report a predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Do not exceed remaining attempts or funds. No game can appear twice. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
+        """Check platform feedback. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
         + json.dumps(
             {
                 "budget": balance(db),
@@ -456,10 +445,10 @@ def run(db, city=None, mode="run"):
                 "http": getattr(e, "status", None),
             }
     report = {"time": now(), "games": summary, "actions": actions, "budget": balance(db)}
-    if mode == "run" and balance(db)["available_usd"] >= 0.26:
-        key = "entry:brief:" + now()[:13]
+    if mode == "run" and balance(db)["available_usd"] >= auto.BRIEF_USD:
+        key = "entry:brief:usd:" + now()[:13]
         previous = ROOT / "report.json"
-        if previous.exists() and balance(db)["remaining_attempts"]:
+        if previous.exists() and balance(db)["available_usd"] >= auto.REVIEW_USD:
             last = read(previous)
             if last["time"][:13] == now()[:13] and any(
                 x["eligible"] and not last["games"].get(g, {}).get("eligible")
@@ -474,7 +463,7 @@ def run(db, city=None, mode="run"):
                 if (
                     not summary[g]["eligible"]
                     or (BASE / "paused").exists()
-                    or not balance(db)["remaining_attempts"]
+                    or balance(db)["available_usd"] < auto.REVIEW_USD
                 ):
                     continue
                 try:

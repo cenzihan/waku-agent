@@ -51,20 +51,33 @@ def dbinit(db):
     """)
 
 
-def reserve(db, batch, jobs, day):
+DAILY_USD = 5.0
+# At most 120k UTF-8 bytes of input and 10k output tokens cost <= $0.35
+# at the configured text rates. Keep headroom for message formatting.
+REVIEW_USD = 0.40
+BRIEF_USD = 0.26
+
+
+def spend_today(db, day):
+    total = db.execute("SELECT coalesce(sum(usd),0) FROM spend WHERE day=?", (day,)).fetchone()[0]
+    return round(total, 10)
+
+
+def reserve(db, batch, jobs, day=None, *, planning=False):
+    if planning:
+        if jobs or not batch.startswith("entry:brief:"):
+            raise ValueError("Invalid briefing")
+    elif len(jobs) != 3 or len(set(jobs)) != 3:
+        return False
+    amount = BRIEF_USD if planning else REVIEW_USD
     with db:
         db.execute("BEGIN IMMEDIATE")
-        count, usd = db.execute(
-            "SELECT count(CASE WHEN batch NOT LIKE 'entry:%' THEN 1 END),coalesce(sum(usd),0) FROM spend WHERE day=?",
-            (day,),
-        ).fetchone()
-        if count >= 5 or usd + 1 > 5:
+        day = day or now()[:10]
+        if spend_today(db, day) + amount > DAILY_USD:
             return False
-        if len(set(jobs)) != 3 or any(
-            db.execute("SELECT 1 FROM used WHERE job=?", (j,)).fetchone() for j in jobs
-        ):
+        if any(db.execute("SELECT 1 FROM used WHERE job=?", (j,)).fetchone() for j in jobs):
             return False
-        db.execute("INSERT INTO spend VALUES(?,?,1,NULL)", (batch, day))
+        db.execute("INSERT INTO spend VALUES(?,?,?,NULL)", (batch, day, amount))
         db.executemany("INSERT INTO used VALUES(?,?)", [(j, batch) for j in jobs])
         return True
 
@@ -122,12 +135,9 @@ def prepare(db, state, matches, *, allocated=False):
         return stage(state, rollback, batch, "rollback")
     if (BASE / "portfolio" / "enabled").exists() and not allocated:
         return status("awaiting_helix_allocation", fresh_games=len(matches))
-    count, usd = db.execute(
-        "SELECT count(CASE WHEN batch NOT LIKE 'entry:%' THEN 1 END),coalesce(sum(usd),0) FROM spend WHERE day=?",
-        (now()[:10],),
-    ).fetchone()
-    if count >= 5 or usd + 1 > 5:
-        return status("daily_limit", attempts=count, usd=usd)
+    usd = spend_today(db, now()[:10])
+    if usd + REVIEW_USD > DAILY_USD:
+        return status("daily_limit", usd=usd)
     prev = BASE / state["folder"]
     rules = DOC.read_text(encoding="utf8").splitlines()
     plan, history = meta.choose(db)
@@ -164,7 +174,6 @@ def prepare(db, state, matches, *, allocated=False):
                 "and exactly ONE small edit: before is a verbatim unique substring from previous_source (including spaces), after is its revised replacement. Do not regenerate the file. Your change must generalize.",
             )
         )
-        # A text byte bounds a BPE token. Reserve $1 before a single paid attempt.
         if (
             route != "/v1/responses"
             or body["model"] != "gpt-5.3-codex"
@@ -172,7 +181,7 @@ def prepare(db, state, matches, *, allocated=False):
             or len(json.dumps(body, ensure_ascii=False).encode()) > 120000
         ):
             raise ValueError("Budget guard")
-        if not reserve(db, batch, ids, now()[:10]):
+        if not reserve(db, batch, ids):
             raise ValueError("Budget exhausted")
         response = vault.request(route, body)
         usage = response["usage"]
@@ -303,12 +312,6 @@ def check(*, allocated=False):
         return status(
             "collecting", fresh_games=len(matches), standing=info["standing"], version=row["number"]
         )
-    count, usd = db.execute(
-        "SELECT count(CASE WHEN batch NOT LIKE 'entry:%' THEN 1 END),coalesce(sum(usd),0) FROM spend WHERE day=?",
-        (now()[:10],),
-    ).fetchone()
-    if (count >= 5 or usd + 1 > 5) and not state.get("backup"):
-        return status("daily_limit", attempts=count, usd=usd)
     prepare(db, state, matches, allocated=allocated)
     if (BASE / "pending.json").exists():
         publish(current())

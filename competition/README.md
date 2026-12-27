@@ -84,7 +84,7 @@ Eight kitchen probes and sampled observations test compatibility. They cannot pr
 live wins. A seat fault or a drop exceeding 15 percentage points in mean team completion
 over three games triggers a one-step rollback when a backup exists. Team mix adds noise.
 
-The daily Beijing-time limit is five evolution calls and USD 5 in estimated model usage.
+The daily Beijing-time budget is USD 5 in estimated model usage across all games.
 Initial policies generated with python -m competition.entries --docs DIR --output DIR GAME
 share the dollar limit. Supply GAME.md and for regular Python games the corresponding
 GAME.json public template. City uses the exported action reference as city.md.
@@ -114,9 +114,9 @@ The deployment uses the kitchen ledger and a portfolio directory beside it.
 Seed each game with the matching local agent file, rules, active metadata, original
 review and applicable Python template and receipt. Never guess a remote version.
 The portfolio/enabled marker makes the frequent kitchen check defer paid revisions
-to Helix while retaining kitchen validation and rollback. The shared limit covers
-five evolution attempts per Beijing day. Model calls for planning also count against
-the USD 5 spending cap. The entry prefix in the existing ledger distinguishes
+to Helix while retaining kitchen validation and rollback. Helix decides how many eligible games to review. There is no daily attempt limit.
+Planning and review share the USD 5 cap. Each request temporarily reserves USD 0.26
+for planning or USD 0.40 for review. The ledger settles estimates from token usage. The entry prefix in the existing ledger distinguishes
 non-evolution calls, including briefings. Uncertain requests retain their reservation.
 
 ### Memory and evidence
