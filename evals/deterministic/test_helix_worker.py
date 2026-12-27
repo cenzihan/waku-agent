@@ -180,3 +180,52 @@ def test_initial_entries_share_cost_but_do_not_consume_evolution_slots():
     for i in range(3):
         assert auto.reserve(db, str(i), [str(i) + k for k in "abc"], "day")
     assert not auto.reserve(db, "extra", list("xyz"), "day")
+
+
+def test_first_admission_requires_identical_approved_bundle(tmp_path, monkeypatch):
+    from competition import admission
+
+    monkeypatch.setattr(admission, "BASE", tmp_path)
+    job = {
+        "id": str(uuid.uuid4()),
+        "agent_id": str(uuid.uuid4()),
+        "competition": str(uuid.uuid4()),
+        "game_id": "racing",
+        "rules_version": "v",
+        "profile_digest": "d",
+        "bundle_sha256": "a",
+        "expires": "2099-01-01T00:00:00+08:00",
+    }
+    path = tmp_path / "first-racing.json"
+    auto.write(path, job)
+    response = dict(job, admission="queued")
+    calls = []
+
+    def request(route, **kwargs):
+        if route.startswith("/bundles/"):
+            return response
+        if route == "/me/competitions":
+            return {
+                "items": [
+                    {
+                        "competition": {
+                            "id": job["competition"],
+                            "game_id": "racing",
+                            "availability": "open",
+                            "rules_version": "v",
+                        }
+                    }
+                ]
+            }
+        calls.append(route)
+        return {"agent_id": job["agent_id"], "submission_id": job["id"]}
+
+    monkeypatch.setattr(admission.agx, "request", request)
+    assert admission.finish(path.name) == "queued"
+    response.update(admission="passed", bundle_sha256="other")
+    with pytest.raises(ValueError):
+        admission.finish(path.name)
+    assert not calls
+    response.update(bundle_sha256="a")
+    assert admission.finish(path.name) == "selected"
+    assert len(calls) == 1 and not path.exists()
