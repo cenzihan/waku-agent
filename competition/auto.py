@@ -99,7 +99,7 @@ def current():
     return info
 
 
-def prepare(db, state, matches):
+def prepare(db, state, matches, *, allocated=False):
     ids = [x["id"] for x in matches]
     logs = [load(BASE / "logs", m) for m in matches]
     if any(
@@ -120,6 +120,8 @@ def prepare(db, state, matches):
         with db:
             db.executemany("INSERT INTO used VALUES(?,?)", [(j, batch) for j in ids])
         return stage(state, rollback, batch, "rollback")
+    if (BASE / "portfolio" / "enabled").exists() and not allocated:
+        return status("awaiting_helix_allocation", fresh_games=len(matches))
     count, usd = db.execute(
         "SELECT count(CASE WHEN batch NOT LIKE 'entry:%' THEN 1 END),coalesce(sum(usd),0) FROM spend WHERE day=?",
         (now()[:10],),
@@ -283,7 +285,7 @@ def fresh(history, db, info, since=None):
     return out[:3]
 
 
-def check():
+def check(*, allocated=False):
     if (BASE / "paused").exists():
         return status("paused")
     db = sqlite3.connect(BASE / "ledger.db")
@@ -307,7 +309,7 @@ def check():
     ).fetchone()
     if (count >= 5 or usd + 1 > 5) and not state.get("backup"):
         return status("daily_limit", attempts=count, usd=usd)
-    prepare(db, state, matches)
+    prepare(db, state, matches, allocated=allocated)
     if (BASE / "pending.json").exists():
         publish(current())
 
@@ -368,7 +370,7 @@ def publish(info):
     status("selected", kind=job["kind"], digest=target["hash"][:12], batch=job["batch"])
 
 
-def main():
+def main(*, allocated=False):
     import msvcrt
 
     with (BASE / "worker.lock").open("a+b") as lock:
@@ -378,7 +380,7 @@ def main():
         except OSError:
             return
         try:
-            check()
+            check(allocated=allocated)
         except Exception as e:
             if getattr(e, "status", None) in (401, 403):
                 (BASE / "paused").touch()

@@ -92,3 +92,55 @@ Initial generation does not publish or schedule evolution for other games.
 Review token prices before changing models. A failed call may retain a reservation.
 Create a file named paused in the local kitchen directory to suspend the worker.
 This does not pause public matchmaking.
+
+## Helix portfolio
+
+The portfolio is a local Waku ToolRegistry deployment for eight AGX public games.
+A supervisor wakes the worker every three hours. The Helix model decides which
+eligible games to fund, in order, and may keep attempts unused. The host deduplicates
+games, enforces a shared daily budget and relays immutable artifacts. On a seeded
+Windows installation, run from the deployed runtime directory.
+
+~~~sh
+python -m competition.portfolio inspect
+python -m competition.portfolio run
+python -m competition.portfolio flush
+~~~
+
+Inspect reads and caches evidence. Run asks Helix for an allocation, then calls its
+policy author on the selected games. Flush reconciles outstanding submissions with
+AGX without making a model call. Keep Node on PATH for JavaScript syntax checks.
+The deployment uses the kitchen ledger and a portfolio directory beside it.
+Seed each game with the matching local agent file, rules, active metadata, original
+review and applicable Python template and receipt. Never guess a remote version.
+The portfolio/enabled marker makes the frequent kitchen check defer paid revisions
+to Helix while retaining kitchen validation and rollback. The shared limit covers
+five evolution attempts per Beijing day. Model calls for planning also count against
+the USD 5 spending cap. The entry prefix in the existing ledger distinguishes
+non-evolution calls, including briefings. Uncertain requests retain their reservation.
+
+### Memory and evidence
+
+- Episodes store a version and a unique event. For ordinary games the newest three
+  unused scores are joined to the owner's training export. Verify the seat, rules,
+  source digest and end marker before using actions. Retain action frequencies,
+  bounded examples and the final decision. The kitchen uses its own trace reader.
+- Experiments keep the parent, proposed change rationale, decision and outcome.
+  The author reads the last six experiments of its game. The next three samples
+  update the selected experiment with observations. A match result is observational.
+- The portfolio planner reads two prior briefings and short per-game summaries.
+  Only the learning method goes from the planner to another game's policy author.
+  The kitchen also has reflections and learning tables for its specialized evaluator.
+- Hosted City uses verified browser snapshots of the active version and assets,
+  at most once per clock hour. Pass --city with one quoted string containing the
+  version without the hash sign, cash, deposits, cars, shops and stock value.
+  Three distinct snapshots are required. Browser handoff requires a matching
+  source digest and verified new active version before city-confirm --city VERSION.
+  Never infer a purchase or causal effect from an asset balance alone.
+- Candidate code is parsed locally without execution. The kitchen also has WASI
+  regression probes. Other games depend on AGX admission and subsequent matches.
+  Only the kitchen has automatic threshold rollback. For other games the author
+  decides whether to retain or revise. Missing data blocks only that game.
+- Keep the ledger, private training evidence, reports and credentials local.
+  The configured model receives bounded game feedback and source for review.
+  A paused file in the kitchen directory halts new runs.
