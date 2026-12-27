@@ -145,7 +145,7 @@ non-evolution calls, including briefings. Uncertain requests retain their reserv
   The configured model receives bounded game feedback and source for review.
   A paused file in the kitchen directory halts new runs.
 
-## Local tank RL lab
+## Server-only tank RL lab
 
 Helix authors the simulator, reward, opponents, learner and policy. The host supplies
 the interface, isolated execution, held-out seeds, paired statistics and a report
@@ -155,7 +155,14 @@ budget. Lab calls have a separate key space and never consume fresh match IDs.
 A failed model call with usage is charged using that usage even if the output was
 incomplete. Avoid re-running paid stages unnecessarily.
 
-Install quickjs-ng==0.18.0.2 and mini-racer==0.14.1 in the lab environment.
+Only the GPU1 SSH alias can execute training. The client requires training-server.json
+with host GPU1 in the kitchen directory. On GPU1 the private ~/.helix-lab directory
+contains worker.cjs (a byte-identical copy of remote_worker.cjs) and quickjs-emscripten
+0.31.0 installed with npm --ignore-scripts. Node runs the guest inside QuickJS WASM
+on server CPU. No server GPU acceleration is implemented in this JavaScript learner.
+The client streams only the experiment source, its digest, seeds and episode count.
+Missing configuration, mismatched worker hashes and SSH failures stop execution.
+There is no local training fallback. A failed dispatch can be retried with the same seeds.
 Use the deployed runtime with the seeded tank portfolio. The first command
 creates an experiment directory under portfolio/tank-lab and prints its ID.
 
@@ -169,10 +176,9 @@ python -m competition.tank_lab report REVISION_ID
 ~~~
 
 Measure uses QuickJS for three independent training starts and rotates each of
-24 unseen seeds per start through all four seats. Confirm uses V8 with no host
-bindings for ten starts, 400 training episodes each, and 50 unseen seeds per
+24 unseen seeds per start through all four seats. Confirm uses the same remote runtime for ten starts, 400 training episodes each, and 50 unseen seeds per
 start across all seats. The first evaluation pair in each start is checked
-against a new QuickJS context. The JS runtime has memory and execution limits.
+against a new QuickJS context on the server. The JS runtime has memory and execution limits.
 Use only Helix artifacts. The isolation mechanism is not a general security
 guarantee for hostile code.
 

@@ -41,10 +41,23 @@ def test_offline_memory_not_shared(tmp_path, monkeypatch):
     assert portfolio.lab_memory("poker") is None
 
 
-def test_js_has_no_host_bridge():
-    pytest.importorskip("quickjs")
-    s = "function evaluate(){return [typeof process,typeof require,typeof std,typeof os]}"
-    assert lab_runner.call(s, "evaluate", [], 1) == ["undefined"] * 4
+def test_no_local_training_fallback(tmp_path, monkeypatch):
+    from competition import remote_lab
+
+    monkeypatch.setattr(remote_lab, "BASE", tmp_path)
+    with pytest.raises(RuntimeError):
+        remote_lab.execute("", 1, 1, [1])
+    auto.write(tmp_path / "training-server.json", {"host": "localhost"})
+    with pytest.raises(ValueError):
+        remote_lab.execute("", 1, 1, [1])
+    auto.write(tmp_path / "training-server.json", {"host": "GPU1"})
+
+    def offline(*args, **kwargs):
+        raise TimeoutError("offline")
+
+    monkeypatch.setattr(remote_lab, "remote", offline)
+    with pytest.raises(TimeoutError):
+        remote_lab.execute("", 1, 1, [1])
 
 
 def test_directions():

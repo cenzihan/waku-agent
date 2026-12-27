@@ -1,6 +1,5 @@
 """Isolated JS execution, paired measurements and audit records. No policy logic."""
 
-import json
 import math
 import random
 import time
@@ -8,25 +7,7 @@ from statistics import mean
 
 from .auto import write
 from .journal import digest, read
-
-
-def call(source, fn, args, seconds):
-    import quickjs
-
-    if fn not in ("train", "evaluate"):
-        raise ValueError("invalid entry")
-    ctx = quickjs.Context()
-    ctx.set_memory_limit(96 * 1024**2)
-    ctx.set_max_stack_size(1024 * 1024)
-    ctx.set_time_limit(seconds)
-    ctx.eval(source)
-    payload = json.dumps(args, allow_nan=False, separators=(",", ":"))
-    raw = ctx.eval("JSON.stringify(" + fn + "(..." + payload + "))")
-    if not isinstance(raw, str) or len(raw) > 3000000:
-        raise ValueError("invalid output size")
-    data = json.loads(raw)
-    json.dumps(data, allow_nan=False)
-    return data
+from .remote_lab import execute
 
 
 def check(row):
@@ -70,32 +51,10 @@ def summarize(rows):
     }
 
 
-def accelerated(source, fn, args, seconds):
-    from py_mini_racer import MiniRacer
-
-    if fn not in ("train", "evaluate"):
-        raise ValueError("invalid entry")
-    c = MiniRacer()
-    try:
-        c.set_hard_memory_limit(96 * 1024**2)
-        c.eval(source, timeout_sec=3)
-        value = c.eval(
-            "JSON.stringify(" + fn + "(..." + json.dumps(args, allow_nan=False) + "))",
-            timeout_sec=seconds,
-        )
-        if not isinstance(value, str) or len(value) > 3000000:
-            raise ValueError("invalid output size")
-        return json.loads(value)
-    finally:
-        c.close()
-
-
 def _replica(d, source, n, seeds, i, seed):
-    engine = accelerated if seeds.get("confirm") else call
     size = len(seeds["evaluation"]) // len(seeds["train"])
-    t0 = time.monotonic()
-    before = engine(source, "train", [seed, 0], 4)
-    after = engine(source, "train", [seed, n], 150)
+    data = execute(source, n, seed, seeds["evaluation"][i * size : i * size + size])
+    before, after = data["initial"], data["trained"]
     if (
         before["episodes"] != 0
         or before["updates"] != 0
@@ -105,17 +64,11 @@ def _replica(d, source, n, seeds, i, seed):
     ):
         raise ValueError("Missing learning signal")
     write(d / f"checkpoint-{i}.json", after)
-    print("trained", i, n, after["updates"], round(time.monotonic() - t0, 2), flush=True)
-    block = []
-    for j in seeds["evaluation"][i * size : i * size + size]:
-        for seat in range(4):
-            row = {"run": i, "seed": j, "seat": seat}
-            for kind, model in (("initial", before["model"]), ("trained", after["model"])):
-                args = [j, seat, model]
-                row[kind] = check(engine(source, "evaluate", args, 3))
-                if not block and row[kind] != call(source, "evaluate", args, 3):
-                    raise ValueError("Non-repeatable evaluation")
-            block.append(row)
+    block = data["games"]
+    for row in block:
+        row["run"] = i
+        check(row["initial"])
+        check(row["trained"])
     return block, {"seed": seed, "updates": after["updates"], **summarize(block)}
 
 
@@ -147,9 +100,9 @@ def measure(d, confirm=False):
     rows = []
     runs = []
     started = time.monotonic()
-    from concurrent.futures import ProcessPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor
 
-    with ProcessPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=1) as pool:
         futures = [
             pool.submit(_replica, d, source, n, seeds, i, seed)
             for i, seed in enumerate(seeds["train"])
@@ -161,6 +114,7 @@ def measure(d, confirm=False):
             write(d / "pairs.json", rows)
             print("measured", i, flush=True)
     result = {
+        "runtime": "GPU1 server / QuickJS WASM CPU",
         "per_run": runs,
         "overall": summarize(rows),
         "elapsed_seconds": round(time.monotonic() - started, 2),
@@ -182,7 +136,7 @@ def measure(d, confirm=False):
             intervals
         )
         result["protocol"] = (
-            "Helix follow-up: 10 seeds x 400 episodes; rank gain >=0.05 and first rate gain >=0.02 with both lower bounds positive; held-out 50 maps x 4 seats per seed; first pair cross-checked in QuickJS"
+            "Helix follow-up: 10 seeds x 400 episodes; rank gain >=0.05 and first rate gain >=0.02 with both lower bounds positive; held-out 50 maps x 4 seats per seed; first pair replayed in QuickJS"
         )
     write(d / "metrics.json", result)
     print(result["overall"], flush=True)
