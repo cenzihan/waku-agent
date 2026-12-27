@@ -66,3 +66,29 @@ API with gpt-5.3-codex. It sends rules, prior policy and review data and incurs
 API charges. Set HELIX_BACKEND=codex to use local CLI login instead, or
 HELIX_BACKEND=openai to require the API. Failed requests never switch backends.
 The two recorded rounds used CLI login before the API backend was added.
+
+## Windows development worker
+
+The local kitchen deployment runs `python -m competition.auto` once per scheduled check.
+It needs the signed-in user's DPAPI credentials, a seeded state and ledger, the kitchen
+rules and schema, and the pinned CPython WASI runtime under %LOCALAPPDATA%/HelixAgent/kitchen.
+Install wasmtime 51.0.0 and jsonschema alongside Waku. Never commit that directory.
+The worker is for AGX public play. Keep external API calls outside frozen evaluation.
+
+Each attempt uses three unused training matches from one version. The model proposes
+one edit, a hypothesis and a next review method. Inspired by [Reflexion](https://arxiv.org/abs/2303.11366),
+[ACE](https://arxiv.org/abs/2510.04618) and [GEPA](https://arxiv.org/abs/2507.19457),
+the harness stores feedback, preserves non-dominated test results and failures,
+and adapts evidence selection and edit size. It cannot alter its own budget or tests.
+Eight kitchen probes and sampled observations test compatibility. They cannot predict
+live wins. A seat fault or a drop exceeding 15 percentage points in mean team completion
+over three games triggers a one-step rollback when a backup exists. Team mix adds noise.
+
+The daily Beijing-time limit is five evolution calls and USD 5 in estimated model usage.
+Initial policies generated with python -m competition.entries --docs DIR --output DIR GAME
+share the dollar limit. Supply GAME.md and for regular Python games the corresponding
+GAME.json public template. City uses the exported action reference as city.md.
+Initial generation does not publish or schedule evolution for other games.
+Review token prices before changing models. A failed call may retain a reservation.
+Create a file named paused in the local kitchen directory to suspend the worker.
+This does not pause public matchmaking.

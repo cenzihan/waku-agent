@@ -20,7 +20,7 @@ def get_backend():
     return os.environ.get("HELIX_BACKEND", default)
 
 
-def generate(rules, memory):
+def generate(rules, memory, *, meter=None):
     # Keep the contest environment separate from the development model.
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "reply.json"
@@ -48,9 +48,9 @@ from evidence (state if none), a testable hypothesis, and full source as plain c
 When previous observations show failures, repair the policy yourself. Do not memorize tests.
 """
         data = prompt + "\nRULES\n" + rules + "\nMEMORY\n" + memory
-        backend = get_backend()
+        backend = "openai" if meter else get_backend()
         if backend == "openai":
-            result = vault.request(
+            result = (meter or vault.request)(
                 "/v1/responses",
                 {
                     "model": "gpt-5.3-codex",

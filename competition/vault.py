@@ -22,6 +22,7 @@ def credential():
     proc = subprocess.run(
         [str(exe), "-NoProfile", "-NonInteractive", "-Command", code],
         capture_output=True,
+        creationflags=subprocess.CREATE_NO_WINDOW,
         check=False,
         timeout=15,
     )
