@@ -491,6 +491,16 @@ def remote_probe(home, program, payload):
     )
 
 
+def reusable(metrics):
+    for phase in ("screen", "holdout"):
+        stats = metrics[phase]["stats"]
+        if stats["0"]["faults"] or not any(
+            not row["faults"] and (row["better"] or row["worse"]) for row in stats.values()
+        ):
+            return False
+    return True
+
+
 def compete(db, g, jobs, feedback):
     if g not in GAMES or not feedback["eligible"] or len(set(jobs)) != 3 or len(jobs) != 3:
         raise ValueError("Fresh feedback required")
@@ -506,12 +516,11 @@ def compete(db, g, jobs, feedback):
     ):
         metrics = read(last / "metrics.json")
         feedback = dict(feedback, last_tournament=metrics)
-        stats = metrics["holdout"]["stats"].values()
-        if any(row["better"] or row["worse"] for row in stats):
+        if reusable(metrics):
             reuse = True
         else:
             feedback["diagnosis"] = (
-                "No score differences. Recheck schema and make outcomes depend on policy actions."
+                "Baseline faults or indistinguishable scores. Recheck schema and simulate action effects."
             )
     if not reuse and balance(db)["available_usd"] < 2 * auto.REVIEW_USD:
         return "budget"

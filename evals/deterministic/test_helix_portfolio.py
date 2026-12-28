@@ -324,3 +324,15 @@ def test_all_seven_are_routed_and_require_distinct_feedback(db):
     for game in arenas.GAMES:
         with pytest.raises(ValueError, match="Fresh feedback"):
             arenas.compete(db, game, ["a", "b", "a"], {"eligible": True})
+
+
+def test_faulting_incumbent_invalidates_simulator():
+    from competition.arenas import rank, reusable
+
+    rows = [[[v, 0, 3, 3] for v in (0, 2, 4, 6)]]
+    good = rank(rows)
+    assert reusable({"screen": good, "holdout": good})
+    rows[0][0][1] = 1
+    broken = rank(rows)
+    assert broken["best"] is None
+    assert not reusable({"screen": broken, "holdout": good})
