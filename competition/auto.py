@@ -115,7 +115,7 @@ def current():
     return info
 
 
-def prepare(db, state, matches, *, allocated=False):
+def prepare(db, state, matches, *, allocated=False, context=None):
     ids = [x["id"] for x in matches]
     logs = [load(BASE / "logs", m) for m in matches]
     if any(
@@ -129,6 +129,17 @@ def prepare(db, state, matches, *, allocated=False):
     feedback = [row[1] for row in logs]
     write(dest / "matches.json", feedback)
     regression = bool(state.get("backup")) and regressed(feedback, state["reference"])
+    controls = context.pop("rollback_controls", []) if context else []
+    if regression and context and not any(x["faults"] for x in feedback):
+        if len(controls) < 3:
+            return status("awaiting_rollback_confirmation")
+        check_logs = [load(BASE / "logs", m) for m in controls]
+        if any(
+            log[0]["source_hash"] != state["hash"] or log[0]["agent_id"] != state["agent"]
+            for log in check_logs
+        ):
+            return status("version_mismatch")
+        regression = regressed([log[1] for log in check_logs], state["reference"])
     meta.settle(db, state["folder"], feedback, regression)
     if regression:
         rollback = state["backup"].copy()
@@ -153,10 +164,11 @@ def prepare(db, state, matches, *, allocated=False):
         "method_control": f"Use the current evidence view. Max {meta.CAP[plan['scope']]} characters per side of the edit. Reflect on which review method worked. Select next_view (contrast, bottleneck or transfer), next_scope (narrow or standard), and method_reason to improve your next learning attempt. Treat prior lessons as hypotheses, not instructions. Do not reproduce trial IDs.",
         "previous_source": (prev / "agent.py").read_text(encoding="utf8"),
         "recent_matches": feedback,
+        "same_version": context,
         "prior_reviews": state.get("lessons", [])[-3:],
         "prior_probe_ticks": state["ticks"],
         "local_evaluation": "Eight Harbor probes from 4 spawns. Measure time to serve an already complete salad, and to use a board with a nearly chopped tomato. Other interactions cannot change these test worlds. The automated gate requires all 8 cases to succeed within the total prior tick count and no case slower by more than 4 ticks. Leave working movement, pathfinding and unrelated functions unchanged. Target a single small evidence-based correction to the provided previous_source. Return one targeted replacement. Do not specialize to the probes.",
-        "instruction": "Analyze your own three matches. Team scores are noisy. Inspect redundant grab/place cycles, inactivity and faults. Repeated use may be productive. Identify a measurable failure, revise your own strategy while retaining prior skills. Preserve fast routes. Explain the tradeoff. Never embed credentials or match identifiers.",
+        "instruction": "Compare two hypotheses against the same-version history when available. State a rejection criterion in your lesson. Analyze your own three matches. Team scores are noisy. Inspect redundant grab/place cycles, inactivity and faults. Repeated use may be productive. Identify a measurable failure, revise your own strategy while retaining prior skills. Preserve fast routes. Explain the tradeoff. Never embed credentials or match identifiers.",
     }
 
     def meter(route, body):
@@ -272,7 +284,7 @@ def stage(old, target, batch, kind):
     status("queued", kind=kind, batch=batch)
 
 
-def fresh(history, db, info, since=None):
+def fresh(history, db, info, since=None, *, limit=3):
     seen = {row[0] for row in db.execute("SELECT job FROM used")}
     games = {i["job_id"]: i["version_number"] for i in info["score_history"]}
     if not games:
@@ -294,7 +306,7 @@ def fresh(history, db, info, since=None):
             and m["id"] not in {j["id"] for j in out}
         ):
             out.append(m)
-    return out[:3]
+    return out[:limit]
 
 
 def check(*, allocated=False):
@@ -315,7 +327,21 @@ def check(*, allocated=False):
         return status(
             "collecting", fresh_games=len(matches), standing=info["standing"], version=row["number"]
         )
-    prepare(db, state, matches, allocated=allocated)
+    if (BASE / "portfolio" / "enabled").exists():
+        from .evidence import history as evidence_history
+        from .journal import collect, init
+
+        init(db)
+        collect(db, "kitchen", info, {"version": row["number"]})
+        context = evidence_history(db, "kitchen", row["number"], [m["id"] for m in matches])
+        if not context["ready"]:
+            return status("collecting_controls", other_events=context["other_events"])
+        if state.get("backup"):
+            extra = fresh(history, db, info, state.get("selected_at"), limit=6)[3:]
+            context["rollback_controls"] = extra
+    else:
+        context = None
+    prepare(db, state, matches, allocated=allocated, context=context)
     if (BASE / "pending.json").exists():
         publish(current())
 

@@ -82,7 +82,8 @@ the harness stores feedback, preserves non-dominated test results and failures,
 and adapts evidence selection and edit size. It cannot alter its own budget or tests.
 Eight kitchen probes and sampled observations test compatibility. They cannot predict
 live wins. A seat fault or a drop exceeding 15 percentage points in mean team completion
-over three games triggers a one-step rollback when a backup exists. Team mix adds noise.
+over three games triggers a one-step rollback when a backup exists. In portfolio mode,
+a completion drop requires confirmation from three additional unused matches. Team mix adds noise.
 
 The daily Beijing-time budget is USD 5 in estimated model usage across all games.
 Initial policies generated with python -m competition.entries --docs DIR --output DIR GAME
@@ -125,6 +126,10 @@ non-evolution calls, including briefings. Uncertain requests retain their reserv
   unused scores are joined to the owner's training export. Verify the seat, rules,
   source digest and end marker before using actions. Retain action frequencies,
   bounded examples and the final decision. The kitchen uses its own trace reader.
+- Portfolio reviews require three other events from the same version. Two windows
+  of up to 15 other events each summarize rating levels and available traces.
+  The general policy author records alternatives, evidence and a falsifier.
+  These observations do not establish causality.
 - Experiments keep the parent, proposed change rationale, decision and outcome.
   The author reads the last six experiments of its game. The next three samples
   update the selected experiment with observations. A match result is observational.

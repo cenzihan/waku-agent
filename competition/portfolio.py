@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from . import agx, author, auto, meta, vault
 from .auto import BASE, Tool, ToolRegistry, now, write
+from .evidence import history
 from .journal import JS, ROOT, RULES, city_sample, collect, digest, init, learn, read
 
 
@@ -71,7 +72,7 @@ def ask(db, prompt, fields, trial, jobs=(), *, research=False):
 def decide(db, summary, key):
     prior = db.execute("SELECT report FROM briefings ORDER BY rowid DESC LIMIT 2").fetchall()
     prompt = (
-        """Check platform feedback. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
+        """Supervisor requests a turnaround review. Check platform feedback. Identify repeated failures or stagnation across windows and propose a falsifiable intervention. Prioritize persistent weaknesses with actionable evidence. Do not infer wins from correlated rating levels. Explain any repeated retain decision and give an explicit trigger to revisit it. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
         + json.dumps(
             {
                 "budget": balance(db),
@@ -130,7 +131,10 @@ def lab_memory(game):
     }
 
 
-def revise(db, g, state, jobs, evidence, method):
+def revise(db, g, state, jobs, evidence, method, standing=None):
+    context = history(db, g, state["version"], jobs)
+    if not context["ready"]:
+        return "awaiting controls"
     d = ROOT / g
     trial = uuid4().hex
     dest = d / trial
@@ -150,7 +154,7 @@ def revise(db, g, state, jobs, evidence, method):
             x["source"] for x in read(d / "template.json")["files"] if x["path"] == "design.json"
         )
     prompt = (
-        """Samples are newest first. AGX ranks array values are zero-based (3 means fourth). Compare the previous version evidence with new samples when available. Review your own fresh evidence, diagnose uncertainties and choose a single generalizing change in your own code, or retain it. Your decision is final subject to host validation. For a change return before as an exact unique substring and after as the replacement. Keep the original entry, language, CPU and memory contract. No file, process, networking, dynamic evaluation, messages/chat or external imports. Never hardcode tests or use personal details. Distinguish measured facts from hypotheses. State your lesson, measurable hypothesis and supervisor report in Chinese. An accepted submission is NOT proof of improvement. Decide if evidence of regression warrants restoring a prior method. Data: """
+        """Compare two distinct candidate approaches against retention. State both in alternatives, cite same-version history separately from the fresh batch in evidence_check, and give a measurable rejection criterion in falsifier. For retention define a test over the next 20 events. Assess any open checkpoint before setting a new one. Never reset an unfinished checkpoint. Checkpoints may overlap other windows. Missing traces or ranks are unknown, never zeros. Evaluate competitive standing too, not only regression from an old baseline. If windows disagree explain why. Historical traces are partial and ratings correlated. Avoid repeated minor variations on a failed hypothesis. Samples are newest first. AGX ranks array values are zero-based (3 means fourth). Compare the previous version evidence with new samples when available. Review your own fresh evidence, diagnose uncertainties and choose a single generalizing change in your own code, or retain it. Your decision is final subject to host validation. For a change return before as an exact unique substring and after as the replacement. Keep the original entry, language, CPU and memory contract. No file, process, networking, dynamic evaluation, messages/chat or external imports. Never hardcode tests or use personal details. Distinguish measured facts from hypotheses. State your lesson, measurable hypothesis and supervisor report in Chinese. An accepted submission is NOT proof of improvement. Decide if evidence of regression warrants restoring a prior method. Data: """
         + json.dumps(
             {
                 "game": g,
@@ -159,6 +163,8 @@ def revise(db, g, state, jobs, evidence, method):
                 "previous_source": previous,
                 "offline_experiment": lab_memory(g),
                 "new_samples": evidence,
+                "current_standing": standing,
+                "same_version": context,
                 "evidence_used_to_create_current_version": comparison(db, g, state),
                 "prior_experiments": [
                     {
@@ -166,7 +172,7 @@ def revise(db, g, state, jobs, evidence, method):
                         "review": {
                             k: str(v)[:500]
                             for k, v in x["review"].items()
-                            if k in ("lesson", "hypothesis", "decision")
+                            if k in ("lesson", "hypothesis", "decision", "falsifier")
                         },
                     }
                     for x in learn(db, g)
@@ -182,12 +188,16 @@ def revise(db, g, state, jobs, evidence, method):
         {
             "decision": {"type": "string", "enum": ["retain", "revise"]},
             **{
-                k: {"type": "string"} for k in ("before", "after", "lesson", "hypothesis", "report")
+                k: {"type": "string"} for k in (
+                    "before", "after", "lesson", "hypothesis", "report",
+                    "alternatives", "evidence_check", "falsifier",
+                )
             },
         },
         trial,
         jobs,
     )
+    p["checkpoint"] = context["checkpoint"]
     a, b = p.pop("before"), p.pop("after")
     write(dest / "review.json", p)
     with db:
@@ -205,6 +215,8 @@ def revise(db, g, state, jobs, evidence, method):
         )
     if p["decision"] == "retain":
         return "retained"
+    if not all(p[k].strip() for k in ("alternatives", "evidence_check", "falsifier")):
+        return "incomplete review"
     if not a.strip() or previous.count(a) != 1 or a == b:
         return "invalid edit"
     source = previous.replace(a, b, 1)
@@ -368,8 +380,10 @@ def feedback(db, g, infos, city):
             for x in learn(db, g)[:2]
         ]
     pending = (ROOT / g / "pending.json").exists()
+    context = history(db, g, state["version"], jobs)
     eligible = (
         len(jobs) == 3
+        and context["ready"]
         and not pending
         and (g != "city" or bool(city))
         and (g in ("city", "kitchen") or all("trace" in s for s in samples))
@@ -384,6 +398,7 @@ def feedback(db, g, infos, city):
         "standing": standing,
         "eligible": eligible,
         "unused_samples": facts,
+        "same_version": context,
         "memory": memory,
         "pending": pending,
     }, (state, jobs, samples)
@@ -460,7 +475,7 @@ def run(db, city=None, mode="run"):
             }
     report = {"time": now(), "games": summary, "actions": actions, "budget": balance(db)}
     if mode == "run" and balance(db)["available_usd"] >= auto.BRIEF_USD:
-        key = "entry:brief:usd:" + now()[:13]
+        key = "entry:brief:windows:" + now()[:13]
         previous = ROOT / "report.json"
         if previous.exists() and balance(db)["available_usd"] >= auto.REVIEW_USD:
             last = read(previous)
@@ -486,7 +501,7 @@ def run(db, city=None, mode="run"):
                         auto.main(allocated=True)
                         actions[g] = read(BASE / "status.json")["state"]
                     else:
-                        result = revise(db, g, state, jobs, samples, decision["learning_method"])
+                        result = revise(db, g, state, jobs, samples, decision["learning_method"], summary[g]["standing"])
                         actions[g] = deliver(db, g, state) if result == "pending" else result
                         report.setdefault("reviews", {})[g] = learn(db, g)[0]["review"]["report"]
                 except (Exception, SystemExit) as e:

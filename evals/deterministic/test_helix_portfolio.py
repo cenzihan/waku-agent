@@ -156,3 +156,46 @@ def test_many_settled_reviews_and_briefings(db, monkeypatch):
     assert not db.execute("select 1 from used where job='a'").fetchone()
     portfolio.ask(db, "", {}, "entry:brief:sample")
     assert portfolio.balance(db)["available_usd"] == 0.31
+
+
+def test_history_separates_versions_batches_and_windows(db):
+    from competition.evidence import history
+
+    for i in range(35):
+        db.execute(
+            "INSERT INTO episodes VALUES(?,?,?,?,?)",
+            ("tank", "1" if i == 0 else "2", str(i), f"{i:02}", json.dumps({"rating": i})),
+        )
+        if i == 5:
+            assert not history(db, "tank", 2, ["3", "4", "5"])["ready"]
+    result = history(db, "tank", 2, ["34", "33", "32"])
+    assert result["ready"] and result["other_events"] == 31
+    assert result["recent_excluding_batch"]["median_rating"] == 24
+    assert result["preceding"]["median_rating"] == 9
+    assert not history(db, "tank", 2, ["0", "1", "2"])["ready"]
+    assert not history(db, "tank", 2, ["1", "1", "2"])["ready"]
+
+
+def test_checkpoint_does_not_move_with_interim_reviews(db):
+    from competition.evidence import checkpoint
+
+    def retain(day, review):
+        db.execute(
+            "INSERT INTO experiments VALUES(?,?,?,?,?,?,?)",
+            ("tank", str(day), "3", None, f"2026-12-{day}T08:00:00+08:00", "retained",
+             json.dumps(review)),
+        )
+
+    retain(10, {"falsifier": "first"})
+    for i in range(25):
+        db.execute(
+            "INSERT INTO episodes VALUES(?,?,?,?,?)",
+            ("tank", "3", str(i), f"2026-12-10T00:{i:02}:00Z", json.dumps({"rating": i})),
+        )
+        if i == 3:
+            interim = checkpoint(db, "tank", 3)
+            assert interim["n"] == 3
+            retain(11, {"checkpoint": interim, "falsifier": "second"})
+    final = checkpoint(db, "tank", 3)
+    assert final["criterion"] == "first" and final["n"] == 20
+    assert final["mean_rating"] == 10.5 and final["mean_zero_based_rank"] is None
