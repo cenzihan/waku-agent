@@ -199,3 +199,17 @@ def test_checkpoint_does_not_move_with_interim_reviews(db):
     final = checkpoint(db, "tank", 3)
     assert final["criterion"] == "first" and final["n"] == 20
     assert final["mean_rating"] == 10.5 and final["mean_zero_based_rank"] is None
+
+
+def test_old_unused_scores_are_controls_only(db):
+    info = {
+        "competition": {"rules_version": journal.RULES["kitchen"], "availability": "open"},
+        "score_history": [
+            {"version_number": 1, "job_id": str(i), "rating": i, "t": f"2026-12-10T00:0{i}:00Z"}
+            for i in range(8)
+        ],
+    }
+    db.execute("INSERT INTO used VALUES('5', 'old')")
+    jobs, _ = journal.collect(db, "kitchen", info, {"version": 1})
+    assert jobs == ["7", "6"]
+    assert db.execute("SELECT count(*) FROM episodes").fetchone()[0] == 8

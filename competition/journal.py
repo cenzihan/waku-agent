@@ -180,7 +180,12 @@ def collect(db, g, info, state):
             )
     rows = db.execute(
         """SELECT job,summary FROM episodes WHERE game=? AND version=?
-         AND NOT EXISTS(SELECT 1 FROM used WHERE used.job=episodes.job) ORDER BY stamp DESC LIMIT 3""",
+         AND NOT EXISTS(SELECT 1 FROM used WHERE used.job=episodes.job)
+         AND julianday(stamp) > COALESCE((
+             SELECT MAX(julianday(e.stamp)) FROM episodes e JOIN used u ON u.job=e.job
+             WHERE e.game=episodes.game AND e.version=episodes.version
+         ), 0)
+         ORDER BY julianday(stamp) DESC LIMIT 3""",
         (g, str(ver)),
     ).fetchall()
     evidence = []
