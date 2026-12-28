@@ -213,3 +213,37 @@ def test_old_unused_scores_are_controls_only(db):
     jobs, _ = journal.collect(db, "kitchen", info, {"version": 1})
     assert jobs == ["7", "6"]
     assert db.execute("SELECT count(*) FROM episodes").fetchone()[0] == 8
+
+
+def test_league_prefers_ranks_and_excludes_faults():
+    from competition.league import best, summarize, validate
+
+    rows = [
+        dict(rank=i, kills=1, stars=0, lives=1, score=5, calls=30, faults=int(i == 1))
+        for i in range(1, 5)
+    ]
+    validate(rows)
+    stats = summarize([dict(order=[3, 2, 1, 0], rows=rows)])
+    assert best(stats) == "B"
+    assert stats["C"]["first"] == 1
+    rows[1]["score"] = 9
+    with pytest.raises(ValueError):
+        validate(rows)
+
+
+def test_league_disagreement_keeps_incumbent(monkeypatch, tmp_path):
+    from competition import league
+
+    seeds = list(range(32))
+    auto.write(tmp_path / "seeds.json", seeds)
+
+    def fake(folder, lineup, maps):
+        order = [1, 0, 2, 3] if maps[0] < 16 else [2, 0, 1, 3]
+        rows = [dict(rank=i, score=1, calls=10, faults=0) for i in range(1, 5)]
+        return [dict(order=order, rows=rows)] * 8
+
+    monkeypatch.setattr(league, "remote_games", fake)
+    result = league.tournament(tmp_path)
+    assert result["screen_best"] == "A"
+    assert result["holdout_best"] == "B"
+    assert result["winner"] is None

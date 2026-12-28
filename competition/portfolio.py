@@ -72,7 +72,7 @@ def ask(db, prompt, fields, trial, jobs=(), *, research=False):
 def decide(db, summary, key):
     prior = db.execute("SELECT report FROM briefings ORDER BY rowid DESC LIMIT 2").fetchall()
     prompt = (
-        """Supervisor requests a turnaround review. Check platform feedback. Identify repeated failures or stagnation across windows and propose a falsifiable intervention. Prioritize persistent weaknesses with actionable evidence. Do not infer wins from correlated rating levels. Explain any repeated retain decision and give an explicit trigger to revisit it. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
+        """Supervisor requests bold exploration, especially at low rank. Favor testing materially different ideas over defending an old baseline. When tank is eligible and its GPU1 league is configured, prioritize its three-way challenge if budget permits (four calls need $1.60 reserve headroom; actual cost settles separately). Supervisor requests a turnaround review. Check platform feedback. Identify repeated failures or stagnation across windows and propose a falsifiable intervention. Prioritize persistent weaknesses with actionable evidence. Do not infer wins from correlated rating levels. Explain any repeated retain decision and give an explicit trigger to revisit it. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
         + json.dumps(
             {
                 "budget": balance(db),
@@ -497,7 +497,13 @@ def run(db, city=None, mode="run"):
                     continue
                 try:
                     state, jobs, samples = inputs[g]
-                    if g == "kitchen":
+                    if g == "tank" and (ROOT / "tank-league/latest.json").exists():
+                        from .league import compete
+
+                        actions[g] = compete(db, state, jobs, summary[g])
+                        if actions[g] != "insufficient research reserve":
+                            report.setdefault("reviews", {})[g] = learn(db, g)[0]["review"]["report"]
+                    elif g == "kitchen":
                         auto.main(allocated=True)
                         actions[g] = read(BASE / "status.json")["state"]
                     else:

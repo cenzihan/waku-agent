@@ -195,3 +195,14 @@ Student t interval with nine degrees of freedom. Positive rank gain means
 a lower numeric finishing position. Do not pool the pilot and revised simulator.
 The most recent report's offline lesson is visible only to future tank policy
 reviews. It never counts as a real match or proof of online improvement.
+
+## GPU1 policy tournaments
+
+When a tank league has been initialized with a Helix simulator and a completed
+report, a tank allocation compares three new Helix challengers with the live
+incumbent. Only the isolated QuickJS worker on GPU1 runs matches. Each phase
+uses 16 independent map seeds and four seat rotations. Select the fault-free
+policy with lowest mean rank, breaking ties by first-place rate, then score.
+Only a challenger winning both phases may be submitted. These simulated games
+do not establish live performance. No RL weights are promoted by this process.
+The model calls share the portfolio budget. No local simulation fallback exists.
