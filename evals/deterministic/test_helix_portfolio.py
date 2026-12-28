@@ -247,3 +247,80 @@ def test_league_disagreement_keeps_incumbent(monkeypatch, tmp_path):
     assert result["screen_best"] == "A"
     assert result["holdout_best"] == "B"
     assert result["winner"] is None
+
+
+def test_arena_scores_and_rejections():
+    from competition.arenas import rank
+
+    def row(a, b, c):
+        return [[score, 0, 2, 2] for score in (1, a, b, c)]
+
+    assert rank([row(2, 0, 1)])["best"] == "A"
+    assert rank([row(1, 0, 1)])["best"] is None
+    assert rank([row(2, 2, 0)])["best"] is None
+    assert rank([row(5, 0, 0), row(0, 0, 0)])["best"] is None
+    broken = row(3, 2, 1)
+    broken[1][1] = 1
+    assert rank([broken])["best"] == "B"
+    broken[2][2] = 0
+    with pytest.raises(ValueError):
+        rank([broken])
+    with pytest.raises(ValueError):
+        rank([row(float("nan"), 1, 1)])
+
+
+def test_arena_trials_have_disjoint_maps_and_no_local_fallback(tmp_path, monkeypatch):
+    from competition import arenas
+
+    seen = set()
+
+    def fake(g, inputs, seeds):
+        assert not seen.intersection(seeds)
+        best = 1 if not seen else 2
+        seen.update(seeds)
+        return [[[int(i == best), 0, 3, 3] for i in range(4)] for _ in range(64)]
+
+    monkeypatch.setattr(arenas, "prepare", lambda g, folder: {"sim": "stub"})
+    monkeypatch.setattr(arenas, "run_block", fake)
+    result = arenas.measure("poker", tmp_path)
+    assert len(seen) == 32 and result["winner"] is None
+    assert arenas.measure("poker", tmp_path)["winner"] is None
+
+    def offline(*args):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(arenas, "run_block", offline)
+    monkeypatch.setattr(arenas, "prepare", lambda g, folder: {"sim": "changed"})
+    with pytest.raises(RuntimeError, match="offline"):
+        arenas.measure("poker", tmp_path)
+
+
+def test_league_research_spends_shared_budget(db):
+    assert auto.reserve(db, "league:city:one", [], research=True)
+    assert portfolio.balance(db)["spent_or_reserved_usd"] == auto.REVIEW_USD
+    with pytest.raises(ValueError):
+        auto.reserve(db, "league:city:two", ["x"], research=True)
+
+
+def test_arena_city_needs_matching_browser_version(tmp_path, monkeypatch):
+    from competition import arenas
+
+    parent = {"version": "deadbeef"}
+    monkeypatch.setattr(arenas, "BASE", tmp_path)
+    monkeypatch.setattr(arenas, "state", lambda g: parent)
+    monkeypatch.setattr(arenas, "home", lambda g: tmp_path)
+    with pytest.raises(ValueError, match="Verify active"):
+        arenas.verify("city", parent)
+    arenas.verify("city", parent, "deadbeef")
+    (tmp_path / "pending.json").touch()
+    with pytest.raises(ValueError, match="selection changed"):
+        arenas.verify("city", parent, "deadbeef")
+
+
+def test_all_seven_are_routed_and_require_distinct_feedback(db):
+    from competition import arenas
+
+    assert set(arenas.GAMES) == {"poker", "racing", "rts", "mcai", "kitchen", "city", "fps"}
+    for game in arenas.GAMES:
+        with pytest.raises(ValueError, match="Fresh feedback"):
+            arenas.compete(db, game, ["a", "b", "a"], {"eligible": True})

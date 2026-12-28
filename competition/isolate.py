@@ -53,7 +53,7 @@ def run(home, program, payload):
 import inspect
 
 
-def test_policy(home, source, samples, doc, schema):
+def test_policy(home, source, samples, doc, schema, *, runner=run):
     import ast
 
     from . import review
@@ -114,7 +114,7 @@ for batch in data["samples"]:
 print(json.dumps([times,log.actions],allow_nan=False))
 """
     )
-    times, actions = run(
+    times, actions = runner(
         home, guest, {"source": source, "fixture": review.fixture(doc), "samples": samples}
     )
     if len(times) != 8 or any(type(x) != int or not 1 <= x <= 100 for x in times):

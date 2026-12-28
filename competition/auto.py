@@ -65,7 +65,7 @@ def spend_today(db, day):
 
 def reserve(db, batch, jobs, day=None, *, planning=False, research=False):
     if research:
-        if planning or jobs or not batch.startswith("tank-rl:"):
+        if planning or jobs or not batch.startswith(("tank-rl:", "league:")):
             raise ValueError("Invalid lab request")
     elif planning:
         if jobs or not batch.startswith("entry:brief:"):

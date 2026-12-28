@@ -206,3 +206,26 @@ policy with lowest mean rank, breaking ties by first-place rate, then score.
 Only a challenger winning both phases may be submitted. These simulated games
 do not establish live performance. No RL weights are promoted by this process.
 The model calls share the portfolio budget. No local simulation fallback exists.
+
+## Other GPU1 leagues
+
+The portfolio marker leagues/enabled routes all seven non-tank allocations to
+arenas.py. Helix authors the proxy environment, comparison metric and three
+independent edits to the incumbent. Initial runs use two shared-budget research
+calls per game. Later runs reuse a discriminating simulator and feed back the
+previous results. When all policies tie, Helix regenerates the simulator.
+No generated policy or simulator executes on the coordinator.
+
+Each phase compares four policies against the same 16 seeds and four scenarios.
+The second phase uses 16 different seeds. A challenger must have the highest
+mean score in both phases, win more paired comparisons than it loses to the
+incumbent in each phase and record no faults. Ties and negligible improvements
+do not promote. All scores are simulator-specific, never live ratings.
+Kitchen additionally runs the existing compatibility probes on GPU1.
+City still requires a fresh browser snapshot, upload, selection and confirmation.
+Selection of a Python bundle can precede its first live round.
+
+The remote worker expects QuickJS as for tank, and for Python the pinned
+CPython WASI runtime under ~/.helix-lab/py, Wasmtime 52.0.1 under
+~/.helix-lab/wasmtime-v52.0.1-x86_64-linux and the compatible Debian loader
+under ~/.helix-lab/libc/lib/x86_64-linux-gnu. No credentials are copied to GPU1.
