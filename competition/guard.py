@@ -504,7 +504,13 @@ def calibration(db, g, work, feedback):
         passed = not any(x["faults"] for x in stats.values()) and (
             (delta > 0 if signal == "up" else delta < 0) if signal in ("up", "down") else True
         )
-        outcome.update(tested=True, passed=passed, proxy_delta=delta, seeds=seeds)
+        outcome.update(
+            tested=True,
+            passed=passed,
+            proxy_delta=delta,
+            seeds=seeds,
+            faults={name: row["faults"] for name, row in stats.items()},
+        )
     outcome["direction_verified"] = bool(
         outcome["tested"] and signal in ("up", "down") and outcome["passed"]
     )
