@@ -556,7 +556,7 @@ Return diagnosis, calibration plan, falsifier, and whether to rebuild the simula
     if (BASE / "paused").exists():
         raise RuntimeError("Paused")
     return (
-        not data["memory"]
+        not any(x["event"] == "calibration" for x in data["memory"])
         or feedback["audit"]["rebuild"]
         or any(x["event"] in ("mismatch", "regression", "failed trial") for x in data["memory"][:3])
     )
