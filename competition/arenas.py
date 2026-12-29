@@ -5,7 +5,7 @@ import sqlite3
 import zipfile
 from uuid import uuid4
 
-from . import auto
+from . import auto, guard
 from .auto import BASE, now, write
 from .journal import ROOT, RULES, digest, learn, read
 from .portfolio import ask, balance, filename
@@ -83,6 +83,13 @@ def generate(g, folder, part, feedback=None):
     with sqlite3.connect(BASE / "ledger.db", timeout=30) as db:
         data = brief(db, g, read(folder / "parent.json"))
         data["feedback"] = feedback
+        if part == "sim" and feedback and "audit" in feedback:
+            task_note = "Calibrate the simulator yourself using the audit, observed distributions and previous failed transfers. Explain adjustments, validation and remaining uncertainty in limitations. "
+        else:
+            task_note = (
+                "Use your audit and failed transfers to avoid repeating rejected hypotheses. "
+            )
+
         lang = "QuickJS JavaScript" if g == "poker" else "Python 3"
         task = f"""Helix, you own all game-specific decisions for {g}. Language: {lang}.
 No external access, secrets, files, messages/chat, dynamic code, reflection, process,
@@ -127,7 +134,7 @@ Keep each replacement under 1000 tokens, total under 4200."""
             }
         out = ask(
             db,
-            task + " Data: " + json.dumps(data, ensure_ascii=False),
+            task + task_note + " Data: " + json.dumps(data, ensure_ascii=False),
             schema,
             "league:" + g + ":" + uuid4().hex,
             research=True,
@@ -406,6 +413,9 @@ def finish(db, g, folder, jobs=(), city_version=None):
         parent.get("version") if g != "kitchen" else info["round_match"]["python_version"]["number"]
     )
     dest = home(g) / trial
+    if promote and guard.failed(db, g, inputs["sources"]["0ABC".index(leader)].encode()):
+        promote = False
+        review["decision"] = "previously regressed"
     if promote:
         raw = inputs["sources"]["0ABC".index(leader)].encode()
         if agx.key() in raw.decode():
@@ -414,6 +424,14 @@ def finish(db, g, folder, jobs=(), city_version=None):
         write(dest / "review.json", review)
         (dest / filename(g)).write_bytes(raw)
         target = dict(parent, source=digest(raw), hash=digest(raw), folder=trial)
+        target.pop("restored", None)
+        target.pop("reissued", None)
+        target["watch_parent"] = guard.pin(g, parent, version)
+        if g == "kitchen":
+            target.pop("version", None)
+            profile = info["round_match"]["python_version"]["profile_digest"]
+            target["watch_parent"]["profile"] = profile
+            target["profile"] = profile
         if g not in ("poker", "city"):
             with zipfile.ZipFile(dest / "entry.zip", "w") as z:
                 z.writestr("agent.py", raw)
@@ -443,7 +461,7 @@ def finish(db, g, folder, jobs=(), city_version=None):
                 promote = False
                 review["decision"] = "failed probe"
             target["ticks"] = ticks
-            target["backup"] = {k: v for k, v in parent.items() if k != "backup"}
+            target["backup"] = guard.pin(g, parent, version)
     with db:
         db.execute(
             "INSERT INTO experiments VALUES(?,?,?,?,?,?,?)",
@@ -522,6 +540,10 @@ def compete(db, g, jobs, feedback):
             feedback["diagnosis"] = (
                 "Baseline faults or indistinguishable scores. Recheck schema and simulate action effects."
             )
+    if balance(db)["available_usd"] < 2 * auto.REVIEW_USD:
+        return "budget"
+    if guard.review(db, g, jobs, feedback):
+        reuse = False
     if not reuse and balance(db)["available_usd"] < 2 * auto.REVIEW_USD:
         return "budget"
     folder = start(g)
@@ -530,6 +552,8 @@ def compete(db, g, jobs, feedback):
     else:
         generate(g, folder, "sim", feedback)
     generate(g, folder, "edits", feedback)
+    if not guard.calibration(db, g, folder, feedback):
+        return "calibration failed"
     if g == "kitchen":
         import msvcrt
 

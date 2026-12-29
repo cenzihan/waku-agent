@@ -7,7 +7,7 @@ import time
 import zipfile
 from uuid import UUID, uuid4
 
-from . import agx, author, auto, meta, vault
+from . import agx, author, auto, guard, meta, vault
 from .auto import BASE, Tool, ToolRegistry, now, write
 from .evidence import history
 from .journal import JS, ROOT, RULES, city_sample, collect, digest, init, learn, read
@@ -35,7 +35,7 @@ def ask(db, prompt, fields, trial, jobs=(), *, research=False):
             + prompt
         )
         if planning:
-            body["max_output_tokens"] = 2200
+            body["max_output_tokens"] = 4500
         if (
             route != "/v1/responses"
             or body["model"] != "gpt-5.3-codex"
@@ -72,11 +72,22 @@ def ask(db, prompt, fields, trial, jobs=(), *, research=False):
 def decide(db, summary, key):
     prior = db.execute("SELECT report FROM briefings ORDER BY rowid DESC LIMIT 2").fetchall()
     prompt = (
-        """Each allocated non-tank league now compares three Helix challengers on GPU1 with paired scenario scores; reserve $0.40 per call, another $0.40 if simulator regeneration is needed. Prefer games with stalled progress and actionable feedback. Supervisor requests bold exploration, especially at low rank. Favor testing materially different ideas over defending an old baseline. When tank is eligible and its GPU1 league is configured, prioritize its three-way challenge if budget permits (four calls need $1.60 reserve headroom; actual cost settles separately). Supervisor requests a turnaround review. Check platform feedback. Identify repeated failures or stagnation across windows and propose a falsifiable intervention. Prioritize persistent weaknesses with actionable evidence. Do not infer wins from correlated rating levels. Explain any repeated retain decision and give an explicit trigger to revisit it. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
+        """Helix independently allocates all eight games. Review online evidence, failed transfers, coverage and uncertainty. No tactical direction from supervisor. Each allocation includes a Helix audit, recalibration as needed and three challengers on GPU1. Budget headroom per allocation: tank $2.00 plus $0.40 for rebuild, others $0.80 plus $0.40 for rebuild. Reuse only if calibrated. Supervisor requests a turnaround review. Check platform feedback. Identify repeated failures or stagnation across windows and propose a falsifiable intervention. Prioritize persistent weaknesses with actionable evidence. Do not infer wins from correlated rating levels. Explain any repeated retain decision and give an explicit trigger to revisit it. Decide independently how many eligible games to review this cycle, ordered by priority. You may defer all. There is NO daily count limit. All eight games and briefings share USD 5 per Beijing day. Ignore superseded attempt limits in historical reports. The host reserves USD 0.40 per review and settles actual estimated usage before the next review. Prioritize as many distinct eligible games as you wish, once each per fresh evidence batch. Never report predicted spend as actual. Samples are newest first. The raw ranks field is zero-based. Use history as uncertain evidence. Separate policy performance from review-method lessons. Limit report to 450 Chinese characters. Give a concise Chinese report to your supervisor on results, missing evidence, reasons for allocating or deferring budget, and next check. Include a transferable memory about how to learn, without game-specific tactics. Inputs: """
         + json.dumps(
             {
                 "budget": balance(db),
-                "games": summary,
+                "games": {
+                    g: {
+                        **v,
+                        "online": {
+                            k: v["online"][k]
+                            for k in ("events", "observations", "comparison", "parent")
+                        },
+                    }
+                    if "online" in v
+                    else v
+                    for g, v in summary.items()
+                },
                 "previous_reports": [json.loads(x[0]) for x in prior],
             },
             ensure_ascii=False,
@@ -188,9 +199,16 @@ def revise(db, g, state, jobs, evidence, method, standing=None):
         {
             "decision": {"type": "string", "enum": ["retain", "revise"]},
             **{
-                k: {"type": "string"} for k in (
-                    "before", "after", "lesson", "hypothesis", "report",
-                    "alternatives", "evidence_check", "falsifier",
+                k: {"type": "string"}
+                for k in (
+                    "before",
+                    "after",
+                    "lesson",
+                    "hypothesis",
+                    "report",
+                    "alternatives",
+                    "evidence_check",
+                    "falsifier",
                 )
             },
         },
@@ -355,6 +373,7 @@ def feedback(db, g, infos, city):
         state["version"] = v["number"]
     else:
         state = read(ROOT / g / "active.json")
+    guard.sync(g, state, infos.get(g))
     if g == "city":
         if city:
             city_sample(db, state, city)
@@ -371,6 +390,8 @@ def feedback(db, g, infos, city):
             raise ValueError("Wrong competition")
         jobs, samples = collect(db, g, info, state)
         standing = info["standing"]
+    online, parent = guard.evidence(db, g, state, infos.get(g))
+    online["traces"] = guard.traces(db, g, state)
     settle(db, g, state, samples)
     if g == "kitchen":
         memory = {"lessons": len(state.get("lessons", [])), "method": meta.choose(db)[0]}
@@ -385,6 +406,8 @@ def feedback(db, g, infos, city):
         len(jobs) == 3
         and context["ready"]
         and not pending
+        and online["observations"] >= 13
+        and not online["comparison"].get("regression")
         and (g != "city" or bool(city))
         and (g in ("city", "kitchen") or all("trace" in s for s in samples))
     )
@@ -397,11 +420,12 @@ def feedback(db, g, infos, city):
         "version": state["version"],
         "standing": standing,
         "eligible": eligible,
+        "online": online,
         "unused_samples": facts,
         "same_version": context,
         "memory": memory,
         "pending": pending,
-    }, (state, jobs, samples)
+    }, (state, jobs, samples, parent)
 
 
 def settle(db, g, state, samples):
@@ -439,6 +463,21 @@ def run(db, city=None, mode="run"):
     actions = {}
     for g in RULES:
         try:
+            if (guard.home(g) / "rollback.json").exists():
+                summary[g] = {"eligible": False, "pending_rollback": True}
+                if mode != "inspect":
+                    actions[g] = guard.rollback(
+                        db,
+                        g,
+                        read(guard.home(g) / ("state.json" if g == "kitchen" else "active.json")),
+                    )
+                continue
+            if g == "kitchen" and (BASE / "pending.json").exists():
+                summary[g] = {"eligible": False, "pending": True}
+                if mode != "inspect":
+                    auto.main(allocated=True)
+                    actions[g] = read(BASE / "status.json")["state"]
+                continue
             if g != "kitchen" and (ROOT / g / "pending.json").exists():
                 state = read(ROOT / g / "active.json")
                 if g != "city":
@@ -466,6 +505,13 @@ def run(db, city=None, mode="run"):
             if mode == "flush":
                 continue
             summary[g], inputs[g] = feedback(db, g, infos, city)
+            state, _, _, parent = inputs[g]
+            online = summary[g]["online"]
+            if mode == "run" and online["comparison"].get("regression") and (g != "city" or city):
+                actions[g] = guard.rollback(db, g, state, parent, online["comparison"])
+            elif mode == "run" and g != "city":
+                guard.enrich(db, g, state, limit=2)
+                online["traces"] = guard.traces(db, g, state)
 
         except Exception as e:
             summary[g] = {
@@ -475,7 +521,7 @@ def run(db, city=None, mode="run"):
             }
     report = {"time": now(), "games": summary, "actions": actions, "budget": balance(db)}
     if mode == "run" and balance(db)["available_usd"] >= auto.BRIEF_USD:
-        key = "entry:brief:windows:" + now()[:13]
+        key = "entry:brief:guard:" + now()[:13]
         previous = ROOT / "report.json"
         if previous.exists() and balance(db)["available_usd"] >= auto.REVIEW_USD:
             last = read(previous)
@@ -485,7 +531,13 @@ def run(db, city=None, mode="run"):
             ):
                 key += ":fresh"
         if not db.execute("SELECT 1 FROM spend WHERE batch=?", (key,)).fetchone():
-            decision = decide(db, summary, key)
+            try:
+                decision = decide(db, summary, key)
+            except Exception as exc:
+                report["planner_error"] = type(exc).__name__
+                report["budget"] = balance(db)
+                write(ROOT / "report.json", report)
+                raise
             report["helix"] = decision
             write(ROOT / "report.json", report)
             for g in dict.fromkeys(decision["priority"]):
@@ -496,13 +548,19 @@ def run(db, city=None, mode="run"):
                 ):
                     continue
                 try:
-                    state, jobs, samples = inputs[g]
+                    state, jobs, _samples, _ = inputs[g]
+                    guard.enrich(db, g, state)
+                    summary[g]["online"]["traces"] = guard.traces(db, g, state)
                     if g == "tank" and (ROOT / "tank-league/latest.json").exists():
                         from .league import compete
 
                         actions[g] = compete(db, state, jobs, summary[g])
-                        if actions[g] != "insufficient research reserve":
-                            report.setdefault("reviews", {})[g] = learn(db, g)[0]["review"]["report"]
+                        if actions[g] in ("retained", "validating") or actions[g].startswith(
+                            "selected "
+                        ):
+                            report.setdefault("reviews", {})[g] = learn(db, g)[0]["review"][
+                                "report"
+                            ]
                     elif g != "tank" and (ROOT / "leagues/enabled").exists():
                         from .arenas import compete
 
@@ -510,19 +568,29 @@ def run(db, city=None, mode="run"):
                             db, g, jobs, dict(summary[g], method=decision["learning_method"])
                         )
                         latest = ROOT / "leagues" / g / "latest.json"
-                        if latest.exists() and actions[g] != "budget":
+                        if latest.exists() and actions[g] not in ("budget", "calibration failed"):
+                            report.setdefault("audits", {})[g] = guard.remember(db, g)
                             report.setdefault("reviews", {})[g] = read(latest)["report"]
-                    elif g == "kitchen":
-                        auto.main(allocated=True)
-                        actions[g] = read(BASE / "status.json")["state"]
                     else:
-                        result = revise(db, g, state, jobs, samples, decision["learning_method"], summary[g]["standing"])
-                        actions[g] = deliver(db, g, state) if result == "pending" else result
-                        report.setdefault("reviews", {})[g] = learn(db, g)[0]["review"]["report"]
+                        actions[g] = "GPU1 league unavailable"
                 except (Exception, SystemExit) as e:
                     actions[g] = "blocked " + type(e).__name__
+                    guard.record(
+                        db,
+                        g,
+                        uuid4().hex,
+                        "failed trial",
+                        {
+                            "error": type(e).__name__,
+                            "status": getattr(e, "status", None),
+                            "version": summary[g]["version"],
+                        },
+                    )
+                report.setdefault("audits", {})[g] = guard.remember(db, g)
+                report["budget"] = balance(db)
+                write(ROOT / "report.json", report)
             report["budget"] = balance(db)
-    if mode == "run" and "helix" in report:
+    if mode == "run":
         write(ROOT / "report.json", report)
         write(ROOT / ("report-" + now().replace(":", "-") + ".json"), report)
     else:
@@ -547,6 +615,11 @@ def main():
         db = sqlite3.connect(BASE / "ledger.db", timeout=20)
         auto.dbinit(db)
         init(db)
+        guard.init(db)
+        if a.mode == "city-confirm" and (ROOT / "city/rollback.json").exists():
+            return print(
+                guard.rollback(db, "city", read(ROOT / "city/active.json"), city_version=a.city)
+            )
         if a.mode == "city-confirm":
             return print(publish(db, "city", read(ROOT / "city/active.json"), a.city))
         if a.mode == "city-rejected":

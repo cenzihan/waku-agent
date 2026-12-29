@@ -180,6 +180,7 @@ def collect(db, g, info, state):
             )
     rows = db.execute(
         """SELECT job,summary FROM episodes WHERE game=? AND version=?
+         AND COALESCE(json_extract(summary,'$.unverified'),0)=0
          AND NOT EXISTS(SELECT 1 FROM used WHERE used.job=episodes.job)
          AND julianday(stamp) > COALESCE((
              SELECT MAX(julianday(e.stamp)) FROM episodes e JOIN used u ON u.job=e.job

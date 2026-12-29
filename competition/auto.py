@@ -318,6 +318,8 @@ def check(*, allocated=False):
     info = current()
     if (BASE / "pending.json").exists():
         return publish(info)
+    if (BASE / "portfolio" / "leagues" / "enabled").exists():
+        return status("portfolio_managed")
     row = (info.get("round_match") or {}).get("python_version") or {}
     if row.get("bundle_sha256") != state["hash"]:
         return status("waiting_for_current_version")

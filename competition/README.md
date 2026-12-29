@@ -75,7 +75,7 @@ rules and schema, and the pinned CPython WASI runtime under %LOCALAPPDATA%/Helix
 Install wasmtime 51.0.0 and jsonschema alongside Waku. Never commit that directory.
 The worker is for AGX public play. Keep external API calls outside frozen evaluation.
 
-Each attempt uses three unused training matches from one version. The model proposes
+Outside the GPU1 leagues, each kitchen attempt uses three unused training matches from one version. The model proposes
 one edit, a hypothesis and a next review method. Inspired by [Reflexion](https://arxiv.org/abs/2303.11366),
 [ACE](https://arxiv.org/abs/2510.04618) and [GEPA](https://arxiv.org/abs/2507.19457),
 the harness stores feedback, preserves non-dominated test results and failures,
@@ -114,8 +114,7 @@ AGX without making a model call. Keep Node on PATH for JavaScript syntax checks.
 The deployment uses the kitchen ledger and a portfolio directory beside it.
 Seed each game with the matching local agent file, rules, active metadata, original
 review and applicable Python template and receipt. Never guess a remote version.
-The portfolio/enabled marker makes the frequent kitchen check defer paid revisions
-to Helix while retaining kitchen validation and rollback. Helix decides how many eligible games to review. There is no daily attempt limit.
+When portfolio/leagues/enabled exists, the frequent kitchen check only reconciles pending submissions. The portfolio runs reviews, validation and rollback. Helix decides how many eligible games to review. There is no daily attempt limit.
 Planning and review share the USD 5 cap. Each request temporarily reserves USD 0.26
 for planning or USD 0.40 for review. The ledger settles estimates from token usage. The entry prefix in the existing ledger distinguishes
 non-evolution calls, including briefings. Uncertain requests retain their reservation.
@@ -139,13 +138,12 @@ non-evolution calls, including briefings. Uncertain requests retain their reserv
 - Hosted City uses verified browser snapshots of the active version and assets,
   at most once per clock hour. Pass --city with one quoted string containing the
   version without the hash sign, cash, deposits, cars, shops and stock value.
-  Three distinct snapshots are required. Browser handoff requires a matching
+  League reviews require 13 observations, including three fresh snapshots. Browser handoff requires a matching
   source digest and verified new active version before city-confirm --city VERSION.
   Never infer a purchase or causal effect from an asset balance alone.
 - Candidate code is parsed locally without execution. The kitchen also has WASI
   regression probes. Other games depend on AGX admission and subsequent matches.
-  Only the kitchen has automatic threshold rollback. For other games the author
-  decides whether to retain or revise. Missing data blocks only that game.
+  All eight leagues use the live guard below. Missing data blocks only that game.
 - Keep the ledger, private training evidence, reports and credentials local.
   The configured model receives bounded game feedback and source for review.
   A paused file in the kitchen directory halts new runs.
@@ -211,9 +209,7 @@ The model calls share the portfolio budget. No local simulation fallback exists.
 
 The portfolio marker leagues/enabled routes all seven non-tank allocations to
 arenas.py. Helix authors the proxy environment, comparison metric and three
-independent edits to the incumbent. Initial runs use two shared-budget research
-calls per game. Later runs reuse a discriminating simulator and feed back the
-previous results. When all policies tie, Helix regenerates the simulator.
+independent edits to the incumbent. Helix audits the available history before generating candidates. It can rebuild the simulator on each review. When all policies tie, Helix regenerates the simulator.
 No generated policy or simulator executes on the coordinator.
 
 Each phase compares four policies against the same 16 seeds and four scenarios.
@@ -229,3 +225,34 @@ The remote worker expects QuickJS as for tank, and for Python the pinned
 CPython WASI runtime under ~/.helix-lab/py, Wasmtime 52.0.1 under
 ~/.helix-lab/wasmtime-v52.0.1-x86_64-linux and the compatible Debian loader
 under ~/.helix-lab/libc/lib/x86_64-linux-gnu. No credentials are copied to GPU1.
+
+
+## Online validation in the eight leagues
+
+The portfolio ledger deduplicates AGX rating events by game and job. It keeps
+the complete available history, a per-version summary, recent increments and
+aggregates of verified training exports. Exports are filled in batches. Missing
+exports remain missing. City uses time-stamped browser observations. The model
+receives a compact view and records its own diagnosis, calibration plan and
+falsifier. The ledger remembers failed transfers and blocks identical failed code.
+
+A review needs 13 observations on the current version and three fresh examples.
+With an identified predecessor, GPU1 replays the two archived policies under
+shared seeds. A proxy that contradicts a clear online direction or produces a
+fault blocks promotion. Without an informative comparison, the simulator remains
+unverified. Paired screen and holdout still apply. Helix writes the simulator,
+its calibration and the three challengers. No game code executes locally.
+
+Every run checks regression before allocating model funds. Each side needs 12
+within-version changes. The last two six-change windows must both average
+below zero and below the previous version's last 12-change mean. The overall
+gap must exceed 1.65 times the estimated standard error and three rating points
+per match. This operational heuristic cannot isolate opponent or map effects.
+City uses liquid asset changes instead of rating and requires stable vehicle
+and store counts within each compared block. The rating-point floor is omitted.
+
+A durable rollback intent freezes further edits. Recheck the archived source
+and current version before restoring one predecessor. JavaScript uses a new
+idempotency key per restore. Python uses an admitted bundle. A live hash read
+confirms the switch. City requires a browser handoff to the exact previous
+version followed by city-confirm. Never treat a pending switch as confirmed.
